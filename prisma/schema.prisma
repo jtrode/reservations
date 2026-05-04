@@ -1,0 +1,100 @@
+// https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// One gym / studio (SaaS tenant).
+model Tenant {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  /// IANA timezone for weekly quota boundaries (e.g. America/Argentina/Buenos_Aires).
+  timezone  String   @default("America/Argentina/Buenos_Aires")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships   Membership[]
+  classSessions ClassSession[]
+}
+
+/// Sport practitioner (global identity; linked to auth provider in app layer).
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  imageUrl  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships  Membership[]
+  reservations Reservation[]
+}
+
+/// User belongs to a tenant with a role and admin-assigned weekly class quota.
+model Membership {
+  id               String         @id @default(cuid())
+  tenantId         String
+  userId           String
+  weeklyClassQuota Int            @default(3)
+  role             MembershipRole @default(MEMBER)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([tenantId])
+  @@index([userId])
+}
+
+enum MembershipRole {
+  MEMBER
+  ADMIN
+}
+
+/// A scheduled class instance (agenda row).
+model ClassSession {
+  id              String   @id @default(cuid())
+  tenantId        String
+  title           String?
+  place           String
+  startsAt        DateTime
+  /// Editable duration; default 90 = 1.5h.
+  durationMinutes Int      @default(90)
+  maxSlots        Int      @default(12)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  reservations  Reservation[]
+
+  @@index([tenantId, startsAt])
+}
+
+model Reservation {
+  id             String            @id @default(cuid())
+  classSessionId String
+  userId         String
+  status         ReservationStatus @default(ACTIVE)
+  createdAt      DateTime          @default(now())
+  cancelledAt    DateTime?
+
+  classSession ClassSession @relation(fields: [classSessionId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([classSessionId, userId])
+  @@index([userId])
+  @@index([classSessionId, status])
+}
+
+enum ReservationStatus {
+  ACTIVE
+  CANCELLED
+}

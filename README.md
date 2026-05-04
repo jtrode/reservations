@@ -1,36 +1,81 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Reservations
 
-## Getting Started
+Sport-class reservation app for gyms and studios: multi-tenant scheduling, fixed slots per class, weekly quotas per member, and an admin-managed agenda. Built with **Next.js** and **TypeScript** so HTTP handlers can stay thin today and move to a dedicated API later.
 
-First, run the development server:
+## Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Next.js 16** (App Router, Turbopack dev)
+- **TypeScript**, **Tailwind CSS**
+- **Prisma 7** + **PostgreSQL** (`pg` via `@prisma/adapter-pg`)
+- Domain logic in **`src/domain`** (no React/Next imports); route handlers under **`src/app/api`** call into it
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## What’s in place so far
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Next app shell and marketing-style home (`src/app`)
+- **`GET /api/health`** — JSON health check wired through `src/domain` as the pattern for future endpoints
+- **Prisma schema** — `Tenant`, `User`, `Membership` (role + `weeklyClassQuota`), `ClassSession` (default 90-minute duration, 12 `maxSlots`), `Reservation` (active/cancelled)
+- **Initial migration** — `prisma/migrations/20260504200000_init`
+- **`getPrisma()`** — shared DB client in `src/lib/prisma.ts`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Auth, reservation flows, and admin UI are not built yet.
 
-## Learn More
+## Run locally
 
-To learn more about Next.js, take a look at the following resources:
+### Prerequisites
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Node.js (LTS recommended)
+- A **PostgreSQL** instance you can connect to (local Docker, Neon, etc.)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Setup
 
-## Deploy on Vercel
+1. Install dependencies:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+   ```bash
+   npm install
+   ```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+2. Configure the database URL:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Edit `.env` and set `DATABASE_URL` to your Postgres connection string (same format as in `.env.example`).
+
+3. Apply the database schema:
+
+   ```bash
+   npm run db:migrate
+   ```
+
+   This uses Prisma Migrate (`prisma.config.ts` loads `.env` for the CLI).
+
+4. Start the dev server:
+
+   ```bash
+   npm run dev
+   ```
+
+5. Open [http://localhost:3000](http://localhost:3000). Check [http://localhost:3000/api/health](http://localhost:3000/api/health) for the JSON health payload.
+
+### Useful scripts
+
+| Command | Purpose |
+|--------|---------|
+| `npm run dev` | Next.js dev server |
+| `npm run build` | `prisma generate` then production build |
+| `npm run start` | Run production server (after `build`) |
+| `npm run lint` | ESLint |
+| `npm run db:generate` | Regenerate Prisma Client |
+| `npm run db:migrate` | Create/apply migrations (dev) |
+| `npm run db:push` | Push schema without a migration (prototyping only) |
+| `npm run db:studio` | Prisma Studio |
+
+## Project layout (high level)
+
+- `src/app` — routes and UI
+- `src/app/api` — HTTP adapters (thin handlers → domain / DB)
+- `src/domain` — business rules (framework-agnostic)
+- `src/lib` — app infrastructure (e.g. `prisma.ts`)
+- `src/generated/prisma` — generated Prisma Client (do not edit)
+- `prisma/schema.prisma` — data model
